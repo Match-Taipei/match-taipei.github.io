@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Match Taipei 點歌查詢</title>
+  <style>
+    :root {
+      --bg: #0f0f13;
+      --card: #1b1b22;
+      --accent: #f5b942;
+      --text: #f3f3f6;
+      --muted: #9a9aa6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 40px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      background: rgba(15, 15, 19, 0.96);
+      backdrop-filter: blur(8px);
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid #2a2a35;
+      z-index: 10;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      letter-spacing: 0.5px;
+      color: var(--accent);
+    }
+    #search {
+      width: 100%;
+      padding: 12px 14px;
+      font-size: 16px;
+      border-radius: 10px;
+      border: 1px solid #333340;
+      background: #17171d;
+      color: var(--text);
+      outline: none;
+    }
+    #search:focus { border-color: var(--accent); }
+    .chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 10px 0 4px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid #333340;
+      background: #1b1b22;
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--accent);
+      color: #111;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    .meta {
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .list {
+      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 1px solid #262632;
+    }
+    .info { min-width: 0; padding-right: 12px; }
+    .name {
+      font-size: 17px;
+      font-weight: 600;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+    .sub {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #2a2a36;
+      color: #d7d7e0;
+      margin-right: 6px;
+    }
+    .right {
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .code {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 6px;
+    }
+    .copy-btn {
+      background: #2a2a36;
+      color: var(--text);
+      border: none;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .copy-btn:active { opacity: 0.7; }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Match Taipei｜瑞影點歌查詢</h1>
+    <input id="search" type="search" placeholder="輸入歌名、歌手或曲號..." autocomplete="off" />
+    <div id="chips" class="chips"></div>
+    <div id="status" class="meta">載入曲庫中...</div>
+  </header>
+
+  <main id="results" class="list"></main>
+
+  <script>
+    let allSongs = [];
+    let currentLang = "全部";
+    const LANGS = ["全部", "國語", "台語", "粵語", "英文", "日文", "客家", "兒歌"];
+
+    const searchInput = document.getElementById("search");
+    const chipsEl = document.getElementById("chips");
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+
+    function renderChips() {
+      chipsEl.innerHTML = LANGS.map(lang => `
+        <button class="chip ${lang === currentLang ? "active" : ""}" onclick="selectLang('${lang}')">
+          ${lang}
+        </button>
+      `).join("");
+    }
+
+    function selectLang(lang) {
+      currentLang = lang;
+      renderChips();
+      updateList();
+    }
+
+    async function loadSongs() {
+      renderChips();
+      try {
+        const res = await fetch("songs.json?v=" + Date.now());
+        allSongs = await res.json();
+        updateList();
+      } catch (err) {
+        statusEl.textContent = "無法載入曲庫，請確認 songs.json 是否存在。";
+      }
+    }
+
+    function updateList() {
+      const q = searchInput.value.trim().toLowerCase();
+      const filtered = allSongs.filter(s => {
+        const matchLang = currentLang === "全部" || s.lang === currentLang;
+        if (!matchLang) return false;
+        if (!q) return true;
+        return (
+          s.name.toLowerCase().includes(q) ||
+          (s.singer || "").toLowerCase().includes(q) ||
+          s.code.includes(q)
+        );
+      });
+
+      const showing = filtered.slice(0, 100);
+      statusEl.textContent = `找到 ${filtered.length.toLocaleString()} 筆結果${filtered.length > 100 ? "（顯示前 100 筆）" : ""}`;
+      render(showing);
+    }
+
+    function render(songs) {
+      if (!songs.length) {
+        resultsEl.innerHTML = `<div class="empty">找不到符合的歌曲</div>`;
+        return;
+      }
+      resultsEl.innerHTML = songs.map(s => `
+        <div class="card">
+          <div class="info">
+            <div class="name">${escapeHtml(s.name)}</div>
+            <div class="sub">
+              ${s.lang ? `<span class="badge">${escapeHtml(s.lang)}</span>` : ""}
+              ${escapeHtml(s.singer || "未知歌手")}${s.tag ? " · " + escapeHtml(s.tag) : ""}
+            </div>
+          </div>
+          <div class="right">
+            <div class="code">${escapeHtml(s.code)}</div>
+            <button class="copy-btn" onclick="copyCode('${escapeHtml(s.code)}', this)">複製曲號</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function copyCode(code, btn) {
+      navigator.clipboard.writeText(code).then(() => {
+        const old = btn.textContent;
+        btn.textContent = "已複製";
+        setTimeout(() => btn.textContent = old, 1200);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    searchInput.addEventListener("input", updateList);
+    loadSongs();
+  </script>
+</body>
+</html>
