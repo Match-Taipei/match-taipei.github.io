@@ -2,8 +2,8 @@ name: Update Ruiying Songs
 
 on:
   schedule:
-    # 台灣時間每月 2 號早上 06:00 自動執行
-    - cron: "0 22 1 * *"
+    # 台灣時間每月 10 日、20 日早上 06:00 自動執行 (UTC 9 日、19 日 22:00)
+    - cron: "0 22 9,19 * *"
   workflow_dispatch: # 保留手動按鈕，想隨時更新也能按
 
 permissions:
