@@ -10,7 +10,7 @@
       --header-bg: #000000;
       --card: #16161c;
       --accent: #f5b942;
-      --heart: #e03c31; /* 搭配 Logo 紅箭矢的點綴色 */
+      --heart: #e03c31;
       --text: #f3f3f6;
       --muted: #9a9aa6;
     }
@@ -38,7 +38,7 @@
       margin-bottom: 10px;
     }
     .logo {
-      height: 44px;
+      height: 36px;
       width: auto;
       display: block;
       object-fit: contain;
@@ -181,6 +181,12 @@
     const FAV_KEY = "match_taipei_favs";
     const LANGS = ["我的收藏", "全部", "國語", "台語", "粵語", "英文", "日文", "客家", "兒歌"];
 
+    // 瀏覽器原生繁體中文「筆畫排序器」
+    const strokeCollator = new Intl.Collator("zh-Hant-TW-u-co-stroke", {
+      numeric: true,
+      sensitivity: "base",
+    });
+
     let allSongs = [];
     let currentLang = "全部";
     let favorites = loadFavorites();
@@ -203,9 +209,7 @@
     function saveFavorites() {
       try {
         localStorage.setItem(FAV_KEY, JSON.stringify(Array.from(favorites)));
-      } catch {
-        // 忽略無痕模式儲存限制
-      }
+      } catch {}
     }
 
     function toggleFav(code) {
@@ -217,6 +221,45 @@
       saveFavorites();
       renderChips();
       updateList();
+    }
+
+    // 判斷是否為英文/數字開頭曲名（英文曲名優先）
+    function isAsciiStart(str) {
+      return /^[A-Za-z0-9]/.test(str.trim());
+    }
+
+    // 計算有效字數（移除空白與常見標點符號，讓字數比較更準確）
+    function getCharCount(str) {
+      return str.replace(/[\s\p{P}\p{S}]/gu, "").length;
+    }
+
+    // 自訂排序：1. 英文曲名優先 -> 2. 字數少到多 -> 3. 筆畫少到多
+    function sortSongs(songs) {
+      return songs.sort((a, b) => {
+        const nameA = (a.name || "").trim();
+        const nameB = (b.name || "").trim();
+
+        const isEngA = isAsciiStart(nameA);
+        const isEngB = isAsciiStart(nameB);
+        if (isEngA !== isEngB) {
+          return isEngA ? -1 : 1;
+        }
+
+        // 若都是英文/數字開頭：先按 A-Z 排
+        if (isEngA && isEngB) {
+          return strokeCollator.compare(nameA, nameB);
+        }
+
+        // 若都是中文/其他：先比字數（少 -> 多）
+        const lenA = getCharCount(nameA);
+        const lenB = getCharCount(nameB);
+        if (lenA !== lenB) {
+          return lenA - lenB;
+        }
+
+        // 字數相同：比筆畫（少 -> 多）
+        return strokeCollator.compare(nameA, nameB);
+      });
     }
 
     function renderChips() {
@@ -243,7 +286,9 @@
       renderChips();
       try {
         const res = await fetch("songs.json?v=" + Date.now());
-        allSongs = await res.json();
+        const raw = await res.json();
+        // 載入後先統一排好一次，之後每次搜尋就會瞬間完成、不卡頓
+        allSongs = sortSongs(raw);
         updateList();
       } catch (err) {
         statusEl.textContent = "無法載入曲庫，請確認 songs.json 是否存在。";
