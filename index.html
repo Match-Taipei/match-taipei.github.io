@@ -292,8 +292,8 @@
       try {
         const res = await fetch("songs.json?v=" + Date.now());
         const raw = await res.json();
-        // 載入後先統一排好一次，之後每次搜尋就會瞬間完成、不卡頓
-        allSongs = sortSongs(raw);
+        // 保留曲庫原始順序（新歌在前），分類瀏覽時用加入時間新到舊
+        allSongs = raw;
         updateList();
       } catch (err) {
         statusEl.textContent = "無法載入曲庫，請確認 songs.json 是否存在。";
@@ -316,7 +316,10 @@
         );
       });
 
-      const showing = filtered.slice(0, 100);
+      // 有搜尋關鍵字才用英文優先/字數/筆劃排序；沒搜尋時照加入時間新到舊
+      const ordered = q ? sortSongs([...filtered]) : [...filtered].sort((a, b) =>
+        String(b.tag || "").localeCompare(String(a.tag || "")));
+      const showing = ordered.slice(0, 100);
       statusEl.textContent = `找到 ${filtered.length.toLocaleString()} 筆結果${filtered.length > 100 ? "（顯示前 100 筆）" : ""}`;
       render(showing);
     }
