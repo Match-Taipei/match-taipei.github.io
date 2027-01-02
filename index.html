@@ -191,6 +191,8 @@
     let allSongs = [];
     let currentLang = "全部";
     let favorites = loadFavorites();
+    let displayLimit = 100;
+    let lastOrdered = [];
 
     const searchInput = document.getElementById("search");
     const chipsEl = document.getElementById("chips");
@@ -285,6 +287,7 @@
 
     function selectLang(lang) {
       currentLang = lang;
+      displayLimit = 100;
       renderChips();
       updateList();
     }
@@ -321,8 +324,9 @@
       // 有搜尋關鍵字才用英文優先/字數/筆劃排序；沒搜尋時照加入時間新到舊
       const ordered = q ? sortSongs([...filtered]) : [...filtered].sort((a, b) =>
         String(b.tag || "").localeCompare(String(a.tag || "")));
-      const showing = ordered.slice(0, 100);
-      statusEl.textContent = `找到 ${filtered.length.toLocaleString()} 筆結果${filtered.length > 100 ? "（顯示前 100 筆）" : ""}`;
+      lastOrdered = ordered;
+      const showing = ordered.slice(0, displayLimit);
+      statusEl.textContent = `找到 ${filtered.length.toLocaleString()} 筆結果${filtered.length > displayLimit ? `（顯示前 ${displayLimit} 筆）` : ""}`;
       render(showing);
     }
 
@@ -353,8 +357,22 @@
             </div>
           </div>
         `;
-      }).join("");
+      }).join("") + (lastOrdered.length > displayLimit ? `
+        <button class="chip" style="align-self:center;padding:10px 28px;font-size:15px" onclick="loadMore()">
+          載入更多（還有 ${(lastOrdered.length - displayLimit).toLocaleString()} 筆）
+        </button>` : "");
     }
+
+    function loadMore() {
+      displayLimit += 100;
+      updateList();
+    }
+
+    // 滑到底自動載入更多
+    window.addEventListener("scroll", () => {
+      if (lastOrdered.length <= displayLimit) return;
+      if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 600) loadMore();
+    }, { passive: true });
 
     function escapeHtml(str) {
       return String(str).replace(/[&<>"']/g, m => ({
@@ -362,7 +380,7 @@
       }[m]));
     }
 
-    searchInput.addEventListener("input", () => { updateList(); scheduleTrack(); });
+    searchInput.addEventListener("input", () => { displayLimit = 100; updateList(); scheduleTrack(); });
 
     const STATS_API = "https://match-taipei-stats.tonylee7979.workers.dev";
     let trackTimer = null;
@@ -419,6 +437,7 @@
     function hotSearch(value) {
       searchInput.value = value;
       currentLang = "全部";
+      displayLimit = 100;
       renderChips();
       updateList();
       searchInput.scrollIntoView({ behavior: "smooth", block: "start" });
