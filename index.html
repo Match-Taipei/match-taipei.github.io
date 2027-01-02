@@ -171,6 +171,7 @@
       <span class="subtitle">瑞影點歌查詢</span>
     </div>
     <input id="search" type="search" placeholder="輸入歌名、歌手或曲號..." autocomplete="off" />
+    <div id="hot" class="chips" style="display:none"></div>
     <div id="chips" class="chips"></div>
     <div id="status" class="meta">載入曲庫中...</div>
   </header>
@@ -217,6 +218,7 @@
         favorites.delete(code);
       } else {
         favorites.add(code);
+        trackSingerOf(code);
       }
       saveFavorites();
       renderChips();
@@ -360,7 +362,70 @@
       }[m]));
     }
 
-    searchInput.addEventListener("input", updateList);
+    searchInput.addEventListener("input", () => { updateList(); scheduleTrack(); });
+
+    const STATS_API = "https://match-taipei-stats.tonylee7979.workers.dev";
+    let trackTimer = null;
+    let lastTracked = "";
+    
+    function scheduleTrack() {
+      clearTimeout(trackTimer);
+      trackTimer = setTimeout(() => {
+        const q = searchInput.value.trim();
+        if (!q || q === lastTracked) return;
+        lastTracked = q;
+        // 關鍵字剛好是某位歌手全名時，同時計入推薦歌手
+        const hit = allSongs.find(s => (s.singer || "").toLowerCase() === q.toLowerCase());
+        sendTrack({ keyword: q, singer: hit ? hit.singer : undefined });
+      }, 1200);
+    }
+    
+    function trackSingerOf(code) {
+      const song = allSongs.find(s => s.code === code);
+      if (song && song.singer) sendTrack({ singer: song.singer });
+    }
+    
+    function sendTrack(payload) {
+      try {
+        fetch(STATS_API + "/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          keepalive: true,
+        }).catch(() => {});
+      } catch {}
+    }
+    
+    async function loadHot() {
+      try {
+        const res = await fetch(STATS_API + "/top");
+        const data = await res.json();
+        const kw = (data.keywords || []).slice(0, 6);
+        const singers = (data.singers || []).filter(s =>
+          !kw.some(k => k.keyword.toLowerCase() === s.singer.toLowerCase())).slice(0, 4);
+        if (!kw.length && !singers.length) return;
+        const hotEl = document.getElementById("hot");
+        const chip = (label, value) =>
+          `<button class="chip" onclick="hotSearch('${escapeHtml(value).replace(/'/g, "\\'")}')">${escapeHtml(label)}</button>`;
+        hotEl.innerHTML =
+          (kw.length ? `<span class="meta" style="align-self:center">🔥 熱門搜尋</span>` +
+            kw.map(k => chip(k.keyword, k.keyword)).join("") : "") +
+          (singers.length ? `<span class="meta" style="align-self:center">🎤 熱門歌手</span>` +
+            singers.map(s => chip(s.singer, s.singer)).join("") : "");
+        hotEl.style.display = "flex";
+      } catch {}
+    }
+    
+    function hotSearch(value) {
+      searchInput.value = value;
+      currentLang = "全部";
+      renderChips();
+      updateList();
+      searchInput.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    
+    loadHot();
+    
     loadSongs();
   </script>
 </body>
